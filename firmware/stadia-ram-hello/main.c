@@ -99,8 +99,13 @@ typedef struct {
 #define RTWDOG_CNT   REG32(0x400BC004u)
 #define RTWDOG_TOVAL REG32(0x400BC008u)
 
-/* CCM clock gating & dividers */
+/* CCM clock gating, dividers, and low-power control */
+#define CCM_CCR     REG32(0x400FC000u)
+#define CCM_CBCDR   REG32(0x400FC014u)
+#define CCM_CBCMR   REG32(0x400FC018u)
 #define CCM_CSCDR1  REG32(0x400FC024u)
+#define CCM_CDHIPR  REG32(0x400FC048u)
+#define CCM_CLPCR   REG32(0x400FC054u)
 #define CCM_CCGR0   REG32(0x400FC068u)
 #define CCM_CCGR1   REG32(0x400FC06Cu)
 #define CCM_CCGR2   REG32(0x400FC070u)
@@ -108,6 +113,49 @@ typedef struct {
 #define CCM_CCGR4   REG32(0x400FC078u)
 #define CCM_CCGR5   REG32(0x400FC07Cu)
 #define CCM_CCGR6   REG32(0x400FC080u)
+
+/* CCM_ANALOG / PMU / XTALOSC24M / DCDC / GPC for low-power suspend with DTCM retention */
+#define CCM_ANALOG_BASE     0x400D8000u
+#define CCM_ANALOG_PLL_ARM  REG32(CCM_ANALOG_BASE + 0x000u)
+#define CCM_ANALOG_PLL_USB1 REG32(CCM_ANALOG_BASE + 0x010u)
+#define CCM_ANALOG_PLL_USB2 REG32(CCM_ANALOG_BASE + 0x020u)
+#define CCM_ANALOG_PLL_SYS  REG32(CCM_ANALOG_BASE + 0x030u)
+#define CCM_ANALOG_PLL_AUD  REG32(CCM_ANALOG_BASE + 0x070u)
+#define CCM_ANALOG_PLL_VID  REG32(CCM_ANALOG_BASE + 0x0A0u)
+#define CCM_ANALOG_PLL_ENET REG32(CCM_ANALOG_BASE + 0x0E0u)
+#define CCM_ANALOG_PFD_480  REG32(CCM_ANALOG_BASE + 0x0F0u)
+#define CCM_ANALOG_PFD_528  REG32(CCM_ANALOG_BASE + 0x100u)
+#define PMU_REG_1P1         REG32(CCM_ANALOG_BASE + 0x110u)
+#define PMU_REG_1P1_SET     REG32(CCM_ANALOG_BASE + 0x114u)
+#define PMU_REG_1P1_CLR     REG32(CCM_ANALOG_BASE + 0x118u)
+#define PMU_REG_2P5         REG32(CCM_ANALOG_BASE + 0x130u)
+#define PMU_REG_2P5_SET     REG32(CCM_ANALOG_BASE + 0x134u)
+#define PMU_REG_2P5_CLR     REG32(CCM_ANALOG_BASE + 0x138u)
+#define PMU_REG_CORE_SET    REG32(CCM_ANALOG_BASE + 0x144u)
+#define PMU_REG_CORE_CLR    REG32(CCM_ANALOG_BASE + 0x148u)
+#define PMU_MISC0           REG32(CCM_ANALOG_BASE + 0x150u)
+#define PMU_MISC0_SET       REG32(CCM_ANALOG_BASE + 0x154u)
+#define PMU_MISC0_CLR       REG32(CCM_ANALOG_BASE + 0x158u)
+#define XTALOSC24M_LP       REG32(CCM_ANALOG_BASE + 0x270u)
+#define XTALOSC24M_LP_SET   REG32(CCM_ANALOG_BASE + 0x274u)
+#define XTALOSC24M_LP_CLR   REG32(CCM_ANALOG_BASE + 0x278u)
+#define DCDC_REG0           REG32(0x40080000u)
+#define DCDC_REG1           REG32(0x40080004u)
+#define DCDC_REG2           REG32(0x40080008u)
+#define DCDC_REG3           REG32(0x4008000Cu)
+#define GPC_CNTR            REG32(0x400F4000u)
+#define GPC_IMR1            REG32(0x400F4008u)
+#define GPC_IMR2            REG32(0x400F400Cu)
+#define GPC_IMR3            REG32(0x400F4010u)
+#define GPC_IMR4            REG32(0x400F4014u)
+#define PGC_MEGA_CTRL       REG32(0x400F4220u)
+#define PGC_CPU_CTRL        REG32(0x400F42A0u)
+
+/* ARM Cortex-M7 SCB & NVIC (IRQ 82 = GPIO2_Combined_0_15_IRQn -> bank 2, bit 18) */
+#define SCB_SCR             REG32(0xE000ED10u)
+#define NVIC_ISER2          REG32(0xE000E108u)
+#define NVIC_ICER2          REG32(0xE000E188u)
+#define NVIC_ICPR2          REG32(0xE000E288u)
 
 /* IOMUXC_GPR GPIO1..4 vs fast GPIO6..9 routing */
 #define IOMUXC_GPR_GPR(idx) REG32(0x400AC068u + ((idx) * 4u))
@@ -118,9 +166,13 @@ typedef struct {
 #define GPIO3_BASE 0x401C0000u
 #define GPIO4_BASE 0x401C4000u
 
-#define GPIO_DR(b)   REG32((b) + 0x00u)
-#define GPIO_GDIR(b) REG32((b) + 0x04u)
-#define GPIO_PSR(b)  REG32((b) + 0x08u)
+#define GPIO_DR(b)       REG32((b) + 0x00u)
+#define GPIO_GDIR(b)     REG32((b) + 0x04u)
+#define GPIO_PSR(b)      REG32((b) + 0x08u)
+#define GPIO_ICR1(b)     REG32((b) + 0x0Cu)
+#define GPIO_IMR(b)      REG32((b) + 0x14u)
+#define GPIO_ISR(b)      REG32((b) + 0x18u)
+#define GPIO_EDGE_SEL(b) REG32((b) + 0x1Cu)
 
 /* LPUART3 for BCM43458F Bluetooth HCI */
 #define LPUART3_BASE   0x4018C000u
@@ -647,7 +699,39 @@ void bt_set_rumble(uint8_t left_pct, uint8_t right_pct) {
 /* Battery Fuel Gauge (BQ2742X @ LPI2C1 0x55) + Charger (BQ25601 @ LPI2C1 0x6B) */
 static uint16_t g_bat_soc = 0xFFFFu;
 static uint16_t g_bat_mv = 0u;
-static uint8_t g_chg_reg08 = 0xFFu;
+static int16_t  g_bat_ma = 0;
+static uint8_t  g_bat_ma_ok = 0u;
+static uint8_t  g_chg_reg08 = 0xFFu;
+
+/* Low-power suspend telemetry & configuration (preserved in DTCM across WFI) */
+static uint8_t  g_sleep_mode = 4u;       /* 1=WAIT, 2=STOP, 3=STOP+PLLs-off, 4=STOP+PLLs-off+Weak-LDO */
+static uint32_t g_sleep_count = 0u;
+static uint8_t  g_last_sleep_mode = 0u;
+static uint8_t  g_wake_bat_valid = 0u;
+static int16_t  g_wake_bat_ma = 0;
+static uint16_t g_wake_bat_mv = 0u;
+static uint16_t g_wake_bat_soc = 0xFFFFu;
+#if STADIA_DEBUG_CONSOLE
+static volatile uint8_t g_req_sleep_mode = 0u;
+#endif
+
+static uint32_t bt_link_key_count(void);
+
+static void sleep_log_last(void) {
+    if (!g_usb_cfg || !g_usb_dtr || g_sleep_count == 0u) {
+        return;
+    }
+    usb_cdc_puts("LAST SLEEP #"); usb_cdc_put_u32(g_sleep_count);
+    usb_cdc_puts(" mode="); usb_cdc_put_u32(g_last_sleep_mode);
+    usb_cdc_puts(" wake_ma=");
+    if (g_wake_bat_valid & 1u) usb_cdc_put_i32((int32_t)g_wake_bat_ma); else usb_cdc_puts("--");
+    usb_cdc_puts(" wake_mv=");
+    if (g_wake_bat_valid & 2u) usb_cdc_put_u32(g_wake_bat_mv); else usb_cdc_puts("--");
+    usb_cdc_puts(" wake_soc=");
+    if (g_wake_bat_valid & 4u) usb_cdc_put_u32(g_wake_bat_soc); else usb_cdc_puts("--");
+    usb_cdc_puts("% keys="); usb_cdc_put_u32(bt_link_key_count());
+    usb_cdc_puts("\r\n");
+}
 
 static void bq2742x_wake_pulse(void) {
     /* GPIO2_28 (GPIO_B1_12) is BQ2742X GPOUT (slot_a_bruce.bin @ 0x60068a00):
@@ -670,6 +754,7 @@ static void lpuart3_drain_rx(void);
 static void battery_poll_and_update(int log_now) {
     uint16_t soc = 0xFFFFu;
     uint16_t mv = 0u;
+    uint16_t ma_raw = 0u;
     uint8_t reg08 = 0xFFu;
     int soc_ok = (lpi2c_read_u16_le(LPI2C1_BASE, 0x55u, 0x1Cu, &soc) == 0 && soc <= 100u);
     lpuart3_drain_rx();
@@ -677,11 +762,17 @@ static void battery_poll_and_update(int log_now) {
     int mv_ok = (lpi2c_read_u16_le(LPI2C1_BASE, 0x55u, 0x04u, &mv) == 0 && mv >= 2500u && mv <= 5000u);
     lpuart3_drain_rx();
     delay_cycles(20000u);
+    int ma_ok = (lpi2c_read_u16_le(LPI2C1_BASE, 0x55u, 0x10u, &ma_raw) == 0);
+    int16_t ma = (int16_t)ma_raw;
+    if (ma < -5000 || ma > 5000) ma_ok = 0;
+    lpuart3_drain_rx();
+    delay_cycles(20000u);
     int chg_ok = (lpi2c_read_reg(LPI2C1_BASE, 0x6Bu, 0x08u, &reg08) == 0);
     lpuart3_drain_rx();
 
     if (soc_ok) g_bat_soc = soc;
     if (mv_ok) g_bat_mv = mv;
+    if (ma_ok) { g_bat_ma = ma; g_bat_ma_ok = 1u; }
     if (chg_ok) g_chg_reg08 = reg08;
 
     uint8_t level_nibble = 0x80u; /* Full default */
@@ -716,6 +807,8 @@ static void battery_poll_and_update(int log_now) {
         if (soc_ok) usb_cdc_put_u32(soc); else usb_cdc_puts("--");
         usb_cdc_puts("% mv=");
         if (mv_ok) usb_cdc_put_u32(mv); else usb_cdc_puts("--");
+        usb_cdc_puts(" ma=");
+        if (ma_ok) usb_cdc_put_i32((int32_t)ma); else usb_cdc_puts("--");
         usb_cdc_puts(" chg08=");
         if (chg_ok) usb_cdc_put_hex8(reg08); else usb_cdc_puts("--");
         usb_cdc_puts(" hid=0x"); usb_cdc_put_hex8(g_bt.battery_byte);
@@ -1017,6 +1110,48 @@ static void handle_m_cmd(const char *line) {
     bt_set_rumble((uint8_t)lv, (uint8_t)rv);
 }
 
+static void usb_cdc_put_hex32(uint32_t v) {
+    usb_cdc_put_hex8((uint8_t)(v >> 24));
+    usb_cdc_put_hex8((uint8_t)(v >> 16));
+    usb_cdc_put_hex8((uint8_t)(v >> 8));
+    usb_cdc_put_hex8((uint8_t)v);
+}
+
+static void dump_power_regs(void) {
+    CCM_CCGR6 |= (3u << 6);
+    __asm__ volatile ("dsb sy" ::: "memory");
+    usb_cdc_puts("PWR CBCDR="); usb_cdc_put_hex32(CCM_CBCDR);
+    usb_cdc_puts(" CBCMR="); usb_cdc_put_hex32(CCM_CBCMR);
+    usb_cdc_puts(" CLPCR="); usb_cdc_put_hex32(CCM_CLPCR);
+    usb_cdc_puts("\r\nPWR ARM="); usb_cdc_put_hex32(CCM_ANALOG_PLL_ARM);
+    usb_cdc_puts(" SYS="); usb_cdc_put_hex32(CCM_ANALOG_PLL_SYS);
+    usb_cdc_puts(" USB1="); usb_cdc_put_hex32(CCM_ANALOG_PLL_USB1);
+    usb_cdc_puts("\r\nPWR 1P1="); usb_cdc_put_hex32(PMU_REG_1P1);
+    usb_cdc_puts(" 2P5="); usb_cdc_put_hex32(PMU_REG_2P5);
+    usb_cdc_puts(" MISC0="); usb_cdc_put_hex32(PMU_MISC0);
+    usb_cdc_puts(" XTAL="); usb_cdc_put_hex32(XTALOSC24M_LP);
+    usb_cdc_puts("\r\nPWR DCDC0="); usb_cdc_put_hex32(DCDC_REG0);
+    usb_cdc_puts(" DCDC1="); usb_cdc_put_hex32(DCDC_REG1);
+    usb_cdc_puts(" DCDC2="); usb_cdc_put_hex32(DCDC_REG2);
+    usb_cdc_puts(" DCDC3="); usb_cdc_put_hex32(DCDC_REG3);
+    usb_cdc_puts("\r\n");
+}
+
+static void handle_z_cmd(const char *line) {
+    const char *p = line + 1;
+    uint32_t m = 0u;
+    if (parse_dec_tok(&p, &m) < 0 || m < 1u || m > 4u) {
+        usb_cdc_puts("Z ERR usage: z <1..4> (sleep now) or Z <1..4> (set default)\r\n");
+        return;
+    }
+    if (line[0] == 'Z') {
+        g_sleep_mode = (uint8_t)m;
+        usb_cdc_puts("DEFAULT SLEEP MODE="); usb_cdc_put_u32(m); usb_cdc_puts("\r\n");
+    } else {
+        g_req_sleep_mode = (uint8_t)m;
+    }
+}
+
 static void hall_probe_poll(void) {
     static char cmd_buf[48];
     static uint32_t cmd_len = 0u;
@@ -1032,13 +1167,15 @@ static void hall_probe_poll(void) {
                     handle_w_cmd(cmd_buf);
                 } else if (cmd_buf[0] == 'm') {
                     handle_m_cmd(cmd_buf);
+                } else if (cmd_buf[0] == 'z' || cmd_buf[0] == 'Z') {
+                    handle_z_cmd(cmd_buf);
                 }
             } else if (cmd_len + 1u < sizeof(cmd_buf)) {
                 cmd_buf[cmd_len++] = (char)ch;
             }
             continue;
         }
-        if (ch == 'w' || ch == 'm') {
+        if (ch == 'w' || ch == 'm' || ch == 'z' || ch == 'Z') {
             cmd_buf[0] = (char)ch;
             cmd_len = 1u;
             in_line = 1;
@@ -1047,6 +1184,9 @@ static void hall_probe_poll(void) {
             delay_cycles(500000u);
             i2c_ensure_bus(0u);
             battery_poll_and_update(1);
+            sleep_log_last();
+        } else if (ch == 'd') {
+            dump_power_regs();
         } else if (ch == 'p') {
             haptics_print_regs("PWM REGS:");
         } else if (ch == 'i') {
@@ -1372,6 +1512,14 @@ static void bt_link_key_clear_all(void) {
     }
 }
 
+static uint32_t bt_link_key_count(void) {
+    uint32_t n = 0u;
+    for (int i = 0; i < 4; ++i) {
+        if (g_link_keys[i].valid) n++;
+    }
+    return n;
+}
+
 void bt_log_acl_tx(uint16_t cid, const uint8_t *payload, uint16_t plen) {
     if (!g_usb_cfg || !g_usb_dtr) {
         return;
@@ -1550,6 +1698,327 @@ static void lp5562_set_rgbw(uint32_t base, uint8_t addr,
     lpi2c_write_reg(base, addr, 0x0Eu, w);
 }
 
+/* NXP RT1060 CCM_CLPCR errata ERR007265: toggle GPC_IMR2 bit 9 around writes */
+static void ccm_set_clpcr(uint32_t val) {
+    uint32_t imr2 = GPC_IMR2;
+    GPC_IMR2 = imr2 & ~(1u << 9);
+    CCM_CLPCR = val;
+    GPC_IMR2 = imr2 | (1u << 9);
+    __asm__ volatile ("dsb sy" ::: "memory");
+}
+
+/* Low-power suspend with 100% DTCM + Bluetooth Link Key retention.
+ * Keeps PGC_CPU_CTRL = 0 & PGC_MEGA_CTRL = 0 so Cortex-M7 resumes directly
+ * after WFI (never triggering BootROM / NOR flash reset).
+ * Wakeup source: Stadia button (GPIO2_11, active-LOW -> IRQ 82 in GPC_IMR3). */
+static void stadia_enter_sleep(int *has_bt, int has_led, uint32_t i2c_base,
+                               uint8_t lp_addr, uint16_t idle_sticks[6], uint8_t mode) {
+    if (mode < 1u || mode > 4u) mode = 4u;
+
+    /* 1. Stop motors and cleanly disconnect active Bluetooth ACL link */
+    haptics_stop_all();
+    if (*has_bt && g_bt.connected) {
+        uint8_t disc[3] = {
+            (uint8_t)(g_bt.acl_handle & 0xFFu),
+            (uint8_t)((g_bt.acl_handle >> 8) & 0x0Fu),
+            0x13u /* Remote User Terminated Connection */
+        };
+        hci_send_cmd_nb(0x0406u, disc, 3u);
+    }
+    if (g_usb_cfg && g_usb_dtr) {
+        usb_cdc_puts("SLEEP ENTER mode="); usb_cdc_put_u32(mode);
+        usb_cdc_puts(" keys="); usb_cdc_put_u32(bt_link_key_count());
+        usb_cdc_puts(" (wake: press Stadia)\r\n");
+    }
+
+    /* Orange fade/pulse to confirm sleep entry while flushing USB CDC + BT HCI disconnect */
+    if (has_led) {
+        lp5562_set_rgbw(i2c_base, lp_addr, 0x00u, 0xFFu, 0x00u, 0x00u);
+    }
+    for (uint32_t w = 0u; w < 60u; ++w) {
+        usb_cdc_poll();
+        delay_cycles(200000u);
+    }
+    if (has_led) {
+        lp5562_set_rgbw(i2c_base, lp_addr, 0x00u, 0x30u, 0x00u, 0x00u);
+    }
+    for (uint32_t w = 0u; w < 40u; ++w) {
+        usb_cdc_poll();
+        delay_cycles(200000u);
+    }
+
+    /* 2. Wait until Stadia (GPIO2_11) is released HIGH + ~150 ms debounce so releasing
+     *    the sleep chord never immediately wakes the controller. */
+    uint32_t high_cnt = 0u;
+    for (uint32_t guard = 0u; guard < 5000u && high_cnt < 150u; ++guard) {
+        if ((GPIO_PSR(GPIO2_BASE) & (1u << 11)) != 0u) {
+            high_cnt++;
+        } else {
+            high_cnt = 0u;
+        }
+        delay_cycles(100000u);
+    }
+
+    /* 3. Power down all board-level peripherals */
+    if (has_led) {
+        lp5562_set_rgbw(i2c_base, lp_addr, 0x00u, 0x00u, 0x00u, 0x00u);
+        lpi2c_write_reg(i2c_base, lp_addr, 0x00u, 0x00u); /* LP5562 CHIP_EN=0 (~1 uA) */
+    }
+
+    /* BCM43458F off: BT_REG_ON=0, BT_DEV_WAKE=0, LPUART3 disabled, UART pins Hi-Z (no back-power) */
+    LPUART_CTRL(LPUART3_BASE) = 0u;
+    GPIO_DR(GPIO3_BASE) &= ~((1u << 20) | (1u << 27));
+    GPIO_GDIR(GPIO3_BASE) |= (1u << 20) | (1u << 27);
+    IOMUXC_GPR_GPR(3) &= ~(0xFu << 13);
+    GPIO_GDIR(GPIO4_BASE) &= ~(0xFu << 13);
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        REG32(0x401F8048u + (i * 4u)) = 5u;      /* GPIO_EMC_13..16 -> GPIO4_13..16 */
+        REG32(0x401F8238u + (i * 4u)) = 0x0000u; /* Hi-Z input, pulls disabled */
+    }
+    g_rx_head = 0u;
+    g_rx_tail = 0u;
+    bt_hid_init_state(g_bt.bd_addr); /* Preserves g_link_keys[4] in DTCM! */
+
+    /* Hall-effect triggers OFF (GPIO2_10 active-LOW -> drive HIGH), ADC1 off */
+    GPIO_DR(GPIO2_BASE) |= (1u << 10);
+    GPIO_GDIR(GPIO2_BASE) |= (1u << 10);
+    ADC_HC0(ADC1_BASE) = 0x1Fu;
+
+    /* FlexPWM4 off (motors stay disabled via GPIO2_16/17 HIGH) */
+    REG16(PWM4_BASE + 0x188u) &= (uint16_t)~((1u << 10) | (1u << 11));
+    REG16(PWM4_BASE + 0x180u) = 0x0000u;
+    haptics_gpio_safe_off();
+
+    /* USB1 & USBPHY1 off */
+    usb_cdc_suspend();
+
+    /* Disable LPI2C1 & LPI2C2 masters before gating clocks */
+    LPI2C_MCR(LPI2C1_BASE) = 0u;
+    LPI2C_MCR(LPI2C2_BASE) = 0u;
+
+    /* 4. Enter Cortex-M7 WAIT / STOP / DEEP STOP with PRIMASK=1 so IRQ 82 wakes WFI
+     *    and resumes right after WFI without vectoring into an ISR table. */
+    uint32_t primask = 0u;
+    __asm__ volatile ("mrs %0, PRIMASK" : "=r"(primask));
+    __asm__ volatile ("cpsid i" ::: "memory");
+
+    /* Arm GPIO2_11 (Stadia) asynchronous Low-Level wakeup */
+    GPIO_GDIR(GPIO2_BASE) &= ~(1u << 11);
+    GPIO_EDGE_SEL(GPIO2_BASE) &= ~(1u << 11);
+    GPIO_ICR1(GPIO2_BASE) &= ~(3u << 22); /* 0b00 = Low Level */
+    GPIO_ISR(GPIO2_BASE) = (1u << 11);    /* W1C clear stale flag */
+    GPIO_IMR(GPIO2_BASE) |= (1u << 11);
+
+    /* Mask all GPC wakeups while configuring CCM/PMU */
+    GPC_IMR1 = 0xFFFFFFFFu;
+    GPC_IMR2 = 0xFFFFFFFFu;
+    GPC_IMR3 = 0xFFFFFFFFu;
+    GPC_IMR4 = 0xFFFFFFFFu;
+
+    /* CRITICAL: Keep CPU and FlexRAM/DTCM powered (no BootROM reset!) */
+    GPC_CNTR &= ~(1u << 22);
+    PGC_MEGA_CTRL = 0u;
+    PGC_CPU_CTRL = 0u;
+
+    /* Save & gate peripheral clocks during WAIT/STOP (0b01 = ON in RUN, OFF in WAIT/STOP) */
+    volatile uint32_t *const ccgr_regs[7] = {
+        &CCM_CCGR0, &CCM_CCGR1, &CCM_CCGR2, &CCM_CCGR3,
+        &CCM_CCGR4, &CCM_CCGR5, &CCM_CCGR6
+    };
+    uint32_t saved_ccgr[7];
+    for (uint32_t i = 0u; i < 7u; ++i) {
+        saved_ccgr[i] = *ccgr_regs[i];
+    }
+
+    uint32_t saved_pll_arm  = CCM_ANALOG_PLL_ARM;
+    uint32_t saved_pll_usb1 = CCM_ANALOG_PLL_USB1;
+    uint32_t saved_pll_usb2 = CCM_ANALOG_PLL_USB2;
+    uint32_t saved_pll_sys  = CCM_ANALOG_PLL_SYS;
+    uint32_t saved_pfd_480  = CCM_ANALOG_PFD_480;
+    uint32_t saved_pfd_528  = CCM_ANALOG_PFD_528;
+    uint32_t saved_cbcdr    = CCM_CBCDR;
+    uint32_t saved_cbcmr    = CCM_CBCMR;
+    uint32_t saved_clpcr    = CCM_CLPCR;
+
+    for (uint32_t i = 0u; i < 7u; ++i) {
+        *ccgr_regs[i] = saved_ccgr[i] & 0x55555555u;
+    }
+
+    if (mode == 2u) {
+        /* Mode 2 (Safe STOP baseline, -15 mA): power down 480 MHz USB1 PLL */
+        CCM_ANALOG_PLL_USB1 = (saved_pll_usb1 & ~((1u << 6) | (1u << 12) | (1u << 13))) | (1u << 16);
+    } else if (mode >= 3u) {
+        /* Mode 3: Mode 2 + switch core to 24 MHz osc_clk & power down ALL PLLs + PFDs
+         * Mode 4 (default): Mode 3 + Weak 2P5/1P1 LDOs + PMU_MISC0 STOP_MODE_CONFIG (0x7000) + FET_ODRIVE
+         * (Keeps DCDC untouched & 24 MHz XTAL powered so STOP mode wake is 100% reliable!) */
+        CCM_CBCMR = (saved_cbcmr & ~(3u << 12)) | (1u << 12); /* PERIPH_CLK2_SEL = osc_clk */
+        for (uint32_t t = 0u; t < 100000u && CCM_CDHIPR; ++t) {}
+        CCM_CBCDR = (saved_cbcdr & ~(7u << 27)) | (1u << 25); /* PERIPH_CLK2_PODF=/1, PERIPH_CLK_SEL=1 */
+        for (uint32_t t = 0u; t < 100000u && CCM_CDHIPR; ++t) {}
+
+        /* Gate PFDs and power down all PLLs */
+        REG32(CCM_ANALOG_BASE + 0x104u) = 0x80808080u; /* PFD_528_SET */
+        REG32(CCM_ANALOG_BASE + 0x0F4u) = 0x80808080u; /* PFD_480_SET */
+        REG32(CCM_ANALOG_BASE + 0x004u) = (1u << 16) | (1u << 12); /* PLL_ARM: BYPASS | POWERDOWN */
+        REG32(CCM_ANALOG_BASE + 0x034u) = (1u << 16) | (1u << 12); /* PLL_SYS: BYPASS | POWERDOWN */
+        REG32(CCM_ANALOG_BASE + 0x038u) = (1u << 13);              /* PLL_SYS: CLR ENABLE */
+        CCM_ANALOG_PLL_USB1 = (saved_pll_usb1 & ~((1u << 6) | (1u << 12) | (1u << 13))) | (1u << 16);
+        CCM_ANALOG_PLL_USB2 = (saved_pll_usb2 & ~((1u << 6) | (1u << 12) | (1u << 13))) | (1u << 16);
+        REG32(CCM_ANALOG_BASE + 0x074u) = (1u << 16) | (1u << 12); /* PLL_AUDIO */
+        REG32(CCM_ANALOG_BASE + 0x0A4u) = (1u << 16) | (1u << 12); /* PLL_VIDEO */
+        REG32(CCM_ANALOG_BASE + 0x0E4u) = (1u << 16) | (1u << 12); /* PLL_ENET */
+
+        if (mode >= 4u) {
+            /* Enable Weak 2P5 & 1P1 LDOs and disable Strong LDOs + low-power LDO bias */
+            PMU_REG_2P5_SET = (1u << 18);
+            PMU_REG_2P5_CLR = 1u;
+            PMU_REG_1P1_SET = (1u << 18);
+            PMU_REG_1P1_CLR = 1u;
+            PMU_MISC0_SET = 0x7000u;        /* STOP_MODE_CONFIG + min OSC_I */
+            PMU_REG_CORE_SET = 0x20000000u; /* FET_ODRIVE */
+        }
+    }
+
+    if (mode == 1u) {
+        SCB_SCR = 0u;
+        ccm_set_clpcr((saved_clpcr & ~3u) | 0x0828063Du);
+    } else {
+        /* Modes 2..4 use clean STOP (LPM=2, VSTBY=0, SBYOS=0, PGC_CPU_CTRL=0) */
+        SCB_SCR = (1u << 2); /* SLEEPDEEP */
+        ccm_set_clpcr((saved_clpcr & ~0xFFFu) | 0x08280022u);
+    }
+
+    /* Unmask ONLY IRQ 82 (GPIO2_Combined_0_15) in GPC_IMR3 & NVIC_ISER2 */
+    GPC_IMR3 = ~(1u << 18);
+    NVIC_ICPR2 = (1u << 18);
+    NVIC_ISER2 = (1u << 18);
+    __asm__ volatile ("dsb sy" ::: "memory");
+
+    if ((GPIO_PSR(GPIO2_BASE) & (1u << 11)) != 0u) {
+        __asm__ volatile ("dsb sy\n\twfi\n\tisb sy" ::: "memory");
+    }
+
+    /* 5. Immediate wakeup restore */
+    SCB_SCR = 0u;
+    GPC_IMR1 = 0xFFFFFFFFu;
+    GPC_IMR2 = 0xFFFFFFFFu;
+    GPC_IMR3 = 0xFFFFFFFFu;
+    GPC_IMR4 = 0xFFFFFFFFu;
+
+    ccm_set_clpcr(saved_clpcr & ~3u);
+
+    if (mode >= 3u) {
+        if (mode >= 4u) {
+            PMU_REG_2P5_SET = 1u;
+            for (uint32_t t = 0u; t < 200000u && ((PMU_REG_2P5 & (1u << 17)) == 0u); ++t) {}
+            PMU_REG_2P5_CLR = (1u << 18);
+
+            PMU_REG_1P1_SET = 1u;
+            for (uint32_t t = 0u; t < 200000u && ((PMU_REG_1P1 & (1u << 17)) == 0u); ++t) {}
+            PMU_REG_1P1_CLR = (1u << 18);
+
+            PMU_MISC0_CLR = 0x7000u;
+            PMU_REG_CORE_CLR = 0x20000000u;
+        }
+
+        /* Re-lock PLL_ARM if it was running */
+        if ((saved_pll_arm & (1u << 12)) == 0u) {
+            CCM_ANALOG_PLL_ARM = (saved_pll_arm & ~(1u << 12)) | (1u << 16);
+            for (uint32_t t = 0u; t < 400000u && ((CCM_ANALOG_PLL_ARM & (1u << 31)) == 0u); ++t) {}
+            CCM_ANALOG_PLL_ARM = saved_pll_arm;
+        }
+        /* Re-lock PLL_SYS + PFD_528 if it was running */
+        if ((saved_pll_sys & (1u << 12)) == 0u) {
+            CCM_ANALOG_PLL_SYS = (saved_pll_sys & ~(1u << 12)) | (1u << 16);
+            for (uint32_t t = 0u; t < 400000u && ((CCM_ANALOG_PLL_SYS & (1u << 31)) == 0u); ++t) {}
+            CCM_ANALOG_PLL_SYS = saved_pll_sys;
+        }
+        CCM_ANALOG_PFD_528 = saved_pfd_528;
+
+        /* Restore core clock mux back to original PLL_ARM/PLL_SYS */
+        CCM_CBCDR = saved_cbcdr;
+        for (uint32_t t = 0u; t < 100000u && CCM_CDHIPR; ++t) {}
+        CCM_CBCMR = saved_cbcmr;
+        for (uint32_t t = 0u; t < 100000u && CCM_CDHIPR; ++t) {}
+    }
+
+    for (uint32_t i = 0u; i < 7u; ++i) {
+        *ccgr_regs[i] = saved_ccgr[i];
+    }
+    __asm__ volatile ("dsb sy" ::: "memory");
+
+    if (mode >= 2u) {
+        /* Re-lock USB1 PLL while bypassed first, then remove bypass & enable USB clocks */
+        CCM_ANALOG_PLL_USB1 = (saved_pll_usb1 & ~((1u << 6) | (1u << 13))) | (1u << 12) | (1u << 16);
+        for (uint32_t t = 0u; t < 400000u; ++t) {
+            if (CCM_ANALOG_PLL_USB1 & (1u << 31)) break;
+        }
+        CCM_ANALOG_PLL_USB1 = saved_pll_usb1;
+        if (mode >= 3u) {
+            CCM_ANALOG_PFD_480 = saved_pfd_480;
+            if (saved_pll_usb2 & (1u << 12)) {
+                CCM_ANALOG_PLL_USB2 = (saved_pll_usb2 & ~((1u << 6) | (1u << 13))) | (1u << 12) | (1u << 16);
+                for (uint32_t t = 0u; t < 400000u && ((CCM_ANALOG_PLL_USB2 & (1u << 31)) == 0u); ++t) {}
+                CCM_ANALOG_PLL_USB2 = saved_pll_usb2;
+            }
+        }
+        CCM_CCGR6 |= (3u << 0); /* Ensure USBOH3 clock enabled */
+        __asm__ volatile ("dsb sy" ::: "memory");
+    }
+
+    /* Disarm GPIO2_11 IRQ & clear NVIC before restoring PRIMASK so no ISR fires */
+    GPIO_IMR(GPIO2_BASE) &= ~(1u << 11);
+    GPIO_ISR(GPIO2_BASE) = (1u << 11);
+    NVIC_ICER2 = (1u << 18);
+    NVIC_ICPR2 = (1u << 18);
+    __asm__ volatile ("dsb sy\n\tisb sy" ::: "memory");
+    __asm__ volatile ("msr PRIMASK, %0" :: "r"(primask) : "memory");
+
+    /* 6. Immediately sample BQ2742X BEFORE booting BT/LED/Hall/USB to capture true
+     *    standby AverageCurrent (0x10) from the sleep window! */
+    i2c_ensure_bus(0u);
+    uint16_t w_ma_raw = 0u, w_mv = 0u, w_soc = 0xFFFFu;
+    int w_ma_ok = (lpi2c_read_u16_le(LPI2C1_BASE, 0x55u, 0x10u, &w_ma_raw) == 0);
+    if (!w_ma_ok) {
+        bq2742x_wake_pulse();
+        delay_cycles(300000u);
+        w_ma_ok = (lpi2c_read_u16_le(LPI2C1_BASE, 0x55u, 0x10u, &w_ma_raw) == 0);
+    }
+    delay_cycles(20000u);
+    int w_mv_ok = (lpi2c_read_u16_le(LPI2C1_BASE, 0x55u, 0x04u, &w_mv) == 0 && w_mv >= 2500u && w_mv <= 5000u);
+    delay_cycles(20000u);
+    int w_soc_ok = (lpi2c_read_u16_le(LPI2C1_BASE, 0x55u, 0x1Cu, &w_soc) == 0 && w_soc <= 100u);
+
+    g_sleep_count++;
+    g_last_sleep_mode = mode;
+    g_wake_bat_valid = (uint8_t)((w_ma_ok ? 1u : 0u) | (w_mv_ok ? 2u : 0u) | (w_soc_ok ? 4u : 0u));
+    if (w_ma_ok) g_wake_bat_ma = (int16_t)w_ma_raw;
+    if (w_mv_ok) g_wake_bat_mv = w_mv;
+    if (w_soc_ok) g_wake_bat_soc = w_soc;
+
+    /* 7. Bring peripherals back up cleanly; init USB1 LAST so main loop polls EP0 immediately */
+    if (has_led) {
+        lpi2c_init(i2c_base);
+        lpi2c_write_reg(i2c_base, lp_addr, 0x00u, 0x40u); /* ChipEnable */
+        delay_cycles(100000u);
+        lpi2c_write_reg(i2c_base, lp_addr, 0x08u, 0x01u); /* InternalClock */
+        lpi2c_write_reg(i2c_base, lp_addr, 0x70u, 0x00u); /* Direct PWM */
+        lpi2c_write_reg(i2c_base, lp_addr, 0x05u, 0xFFu);
+        lpi2c_write_reg(i2c_base, lp_addr, 0x06u, 0xFFu);
+        lpi2c_write_reg(i2c_base, lp_addr, 0x07u, 0xFFu);
+        lpi2c_write_reg(i2c_base, lp_addr, 0x0Fu, 0xFFu);
+        /* Brief solid white wake confirmation */
+        lp5562_set_rgbw(i2c_base, lp_addr, 0x00u, 0x00u, 0x00u, 0xFFu);
+    }
+    adc1_init_sticks(idle_sticks);
+    haptics_gpio_safe_off();
+    haptics_pwm_init();
+    *has_bt = bt_boot_and_advertise(has_led, i2c_base, lp_addr);
+    i2c_ensure_bus(0u);
+    battery_poll_and_update(0);
+    usb_cdc_init();
+}
+
 static void stadia_power_off(int has_bt, int has_led, uint32_t i2c_base, uint8_t lp_addr) {
     haptics_stop_all();
     if (has_bt && g_bt.connected) {
@@ -1619,7 +2088,7 @@ void Reset_Handler(void) {
     __asm__ volatile ("dsb sy");
 
     DIAG_STATUS->magic      = 0x53544144u; /* "STAD" */
-    DIAG_STATUS->version    = 6u;
+    DIAG_STATUS->version    = 7u;
     DIAG_STATUS->digprog    = REG32(0x400D8260u);
     DIAG_STATUS->ocotp_cfg5 = REG32(0x401F4460u);
     DIAG_STATUS->ticks      = 0u;
@@ -1654,11 +2123,28 @@ void Reset_Handler(void) {
     uint8_t printed_banner = 0u;
     uint32_t repair_hold = 0u;
     uint8_t repair_fired = 0u;
+    uint32_t sleep_hold = 0u;
     uint32_t poweroff_hold = 0u;
+    uint32_t idle_ticks = 0u;
 
     while (1) {
         usb_cdc_poll();
         hall_probe_poll();
+#if STADIA_DEBUG_CONSOLE
+        if (g_req_sleep_mode != 0u) {
+            uint8_t req = g_req_sleep_mode;
+            g_req_sleep_mode = 0u;
+            stadia_enter_sleep(&has_bt, has_led, i2c_base, lp_addr, idle_sticks, req);
+            for (uint32_t i = 0u; i < 6u; ++i) stick_val[i] = idle_sticks[i];
+            last_led_state = 0xFFu;
+            printed_banner = 0u;
+            repair_hold = 0u;
+            sleep_hold = 0u;
+            poweroff_hold = 0u;
+            idle_ticks = 0u;
+            continue;
+        }
+#endif
         if (has_bt) {
             bt_poll_uart(&in);
         }
@@ -1685,6 +2171,10 @@ void Reset_Handler(void) {
             usb_cdc_puts("\r\n=== STADIA DTCM CONSOLE READY ===\r\n");
             usb_cdc_puts("BT=");
             usb_cdc_put_u32((uint32_t)has_bt);
+            usb_cdc_puts(" KEYS=");
+            usb_cdc_put_u32(bt_link_key_count());
+            usb_cdc_puts(" SLEEP_MODE=");
+            usb_cdc_put_u32(g_sleep_mode);
             usb_cdc_puts(" BD=");
             for (int i = 5; i >= 0; --i) {
                 usb_cdc_put_hex8(g_bt.bd_addr[i]);
@@ -1692,6 +2182,7 @@ void Reset_Handler(void) {
             }
             usb_cdc_puts("\r\n");
             battery_poll_and_update(1);
+            sleep_log_last();
         }
         if (!g_usb_dtr) {
             printed_banner = 0u;
@@ -1716,17 +2207,37 @@ void Reset_Handler(void) {
         uint32_t act3 = (idle_psr[2] & ~p3) & BTN_MASK_GPIO3;
         uint32_t act4 = (idle_psr[3] & ~p4) & BTN_MASK_GPIO4;
 
-        /* Assistant (GPIO2_14) hold ~1.0 s -> disconnect & clear peer Link Key for re-pairing;
-         * Stadia (GPIO2_11) + Assistant (GPIO2_14) hold ~2.5 s -> clean PMIC_KILL power-off. */
-        int stadia_held = (act2 & (1u << 11)) != 0u;
-        int asst_held = (act2 & (1u << 14)) != 0u;
-        if (asst_held && stadia_held) {
+        /* Button chords (Stadia alone remains Switch Home / Quick Menu):
+         * - Assistant (~1.0 s)                     -> disconnect & clear Link Key for re-pairing
+         * - Stadia + Assistant (~1.5 s)            -> low-power suspend (DTCM + Link Keys retained)
+         * - Stadia + Assistant + Capture (~2.5 s)  -> clean PMIC_KILL hard power-off */
+        int stadia_held  = (act2 & (1u << 11)) != 0u;
+        int asst_held    = (act2 & (1u << 14)) != 0u;
+        int capture_held = (act2 & (1u << 15)) != 0u;
+        if (asst_held && stadia_held && capture_held) {
             repair_hold = 0u;
+            sleep_hold = 0u;
             poweroff_hold++;
             if (poweroff_hold >= 30000u) {
                 stadia_power_off(has_bt, has_led, i2c_base, lp_addr);
             }
+        } else if (asst_held && stadia_held) {
+            repair_hold = 0u;
+            poweroff_hold = 0u;
+            sleep_hold++;
+            if (sleep_hold >= 18000u) {
+                stadia_enter_sleep(&has_bt, has_led, i2c_base, lp_addr, idle_sticks, g_sleep_mode);
+                for (uint32_t i = 0u; i < 6u; ++i) stick_val[i] = idle_sticks[i];
+                last_led_state = 0xFFu;
+                printed_banner = 0u;
+                repair_hold = 0u;
+                sleep_hold = 0u;
+                poweroff_hold = 0u;
+                idle_ticks = 0u;
+                continue;
+            }
         } else if (asst_held) {
+            sleep_hold = 0u;
             poweroff_hold = 0u;
             if (!repair_fired) {
                 repair_hold++;
@@ -1765,6 +2276,7 @@ void Reset_Handler(void) {
         } else {
             repair_hold = 0u;
             repair_fired = 0u;
+            sleep_hold = 0u;
             poweroff_hold = 0u;
         }
 
@@ -1773,6 +2285,27 @@ void Reset_Handler(void) {
         stick_val[ch_idx] = adc_read_avg(ADC1_BASE, k_stick_channels[ch_idx]);
         if (has_bt) {
             lpuart3_drain_rx();
+        }
+
+        /* Battery-only auto-suspend on idle (VBUS absent: PG_STAT == 0 && !g_usb_cfg):
+         * ~3 min disconnected idle or ~10 min connected idle */
+        int32_t stick_delta = (int32_t)stick_val[ch_idx] - (int32_t)idle_sticks[ch_idx];
+        if (stick_delta < 0) stick_delta = -stick_delta;
+        int on_battery = (!g_usb_cfg && g_chg_reg08 != 0xFFu && (g_chg_reg08 & 0x04u) == 0u);
+        if (!on_battery || (act1 | act2 | act3 | act4) != 0u ||
+            stick_delta > 180 || g_rumble_wdog > 0u) {
+            idle_ticks = 0u;
+        } else {
+            idle_ticks++;
+            uint32_t idle_limit = g_bt.connected ? 7200000u : 2160000u;
+            if (idle_ticks >= idle_limit) {
+                stadia_enter_sleep(&has_bt, has_led, i2c_base, lp_addr, idle_sticks, g_sleep_mode);
+                for (uint32_t i = 0u; i < 6u; ++i) stick_val[i] = idle_sticks[i];
+                last_led_state = 0xFFu;
+                printed_banner = 0u;
+                idle_ticks = 0u;
+                continue;
+            }
         }
         if (g_usb_cfg && g_usb_dtr && ((DIAG_STATUS->ticks & 2047u) == 0u)) {
             usb_cdc_puts("ADC IN8="); usb_cdc_put_u32(stick_val[4]);
@@ -1809,7 +2342,7 @@ void Reset_Handler(void) {
         if (act1 & (1u << 2))  in.btn_shared |= (1u << 2); /* R3 */
         if (act1 & (1u << 0))  in.btn_shared |= (1u << 3); /* L3 */
         if (act2 & (1u << 11) && !asst_held) in.btn_shared |= (1u << 4); /* Home (Stadia) */
-        if (act2 & (1u << 15)) in.btn_shared |= (1u << 5); /* Capture */
+        if (act2 & (1u << 15) && !(asst_held && stadia_held)) in.btn_shared |= (1u << 5); /* Capture */
 
         in.btn_left = 0u;
         if (act3 & (1u << 1)) in.btn_left |= (1u << 0); /* Down */

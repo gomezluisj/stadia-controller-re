@@ -8,7 +8,7 @@ This document summarizes the hardware-verified bring-up sequence for running cus
 
 ## 1. Execution Path (`ROMC` Session Mode)
 
-1. Put the controller in NXP BootROM SDP mode (`1fc9:0135`): hold **`Options + Assistant + A + Y`** while plugging in USB-C.
+1. Put the controller in NXP BootROM SDP mode (`1fc9:0135`): hold **`Options (...)`** while plugging in USB-C, then hold **`Options + Assistant + Y + A`** for a few seconds.
 2. Run the one-command loader [`tools/boot_dtcm.py`](../tools/boot_dtcm.py) (requires `hidapi`):
    ```bash
    python3 tools/boot_dtcm.py --bin firmware/stadia-ram-hello/build/stadia_hello.bin --console
@@ -42,13 +42,27 @@ This document summarizes the hardware-verified bring-up sequence for running cus
 - **Haptics / Rumble (`FlexPWM4` SM2/SM3 Ch A + `XBARA1`):**
   - Enable `XBARA1` (`CCM_CCGR2` bits `23:22`) and route `LOGIC_HIGH (0x01)` to `FLEXPWM4_FAULT0..3` (`0x13F`, `0x140`, `0x125`, `0x126`), plus clear `SM[2..3].DISMAP0 (+0x2C) = 0` (**never** write `DISMAP1 +0x2E`, reserved on `MIMXRT1061` → BusFault).
   - Configure `SM2` (`GPIO_B1_14` `ALT1`, `GPIO2_16` active-LOW EN) and `SM3` (`GPIO_B1_15` `ALT1`, `GPIO2_17` active-LOW EN) matching stock `PWM_Init` + `PWM_SetupPwm`: `CTRL2 = INDEP | FORCE`, `CTRL = FULL | PRSC(/64) | LDMOD`, `VAL1 = 69` (~30 kHz @ 132 MHz IPG / 64), `LDOK` before `RUN` (no `CLDOK`). Decode Switch HD rumble (`A2 10` / `A2 01`, gated by `subcmd 0x48`) with a ~1.5 s safety watchdog.
-- **On-controller shortcuts (`stadia-ram-hello`):**
-  - Hold **`Assistant`** (~1 s): flashes green, disconnects active peer, evicts its RAM `Link Key`, and re-enters discoverable scan.
-  - Hold **`Stadia + Assistant`** (~2.5 s, unplugged): flashes red and executes stock `PMIC_KILL` (`GPIO4_03 = 0`, then `GPIO4_02 = 1`) for clean hardware power-off.
+- **On-controller shortcuts (`stadia-ram-hello` — `Stadia` alone remains Switch `Home` / Quick Menu):**
+  - Hold **`Assistant`** (~1 s): flashes orange/green, disconnects active peer, evicts its RAM `Link Key`, and re-enters discoverable scan.
+  - Hold **`Stadia + Assistant`** (~1.5 s): flashes orange and enters **Zero-Fuse Low-Power `STOP` Suspend** (LED off; DTCM firmware and `g_link_keys[4]` retained!). Press **`Stadia`** once to wake. Also triggers automatically on battery-only idle (~3 min disconnected / ~10 min connected).
+  - Hold **`Stadia + Assistant + Capture`** (~2.5 s): flashes red and executes stock `PMIC_KILL` (`GPIO4_03 = 0`, then `GPIO4_02 = 1`) for clean 0 V hardware power-off.
 
 ---
 
-## 4. Classic Bluetooth HID (`BCM43458F` on `LPUART3`)
+## 4. Zero-Fuse Low-Power Suspend (`STOP` Mode with DTCM Retention)
+
+To avoid burning `FIELD_RETURN` or touching NOR flash while still keeping the DTCM firmware and cached Bluetooth `Link Keys` alive between sessions, `stadia-ram-hello` implements hardware `STOP` suspend (`stadia_enter_sleep()`, verified in [evidence/cdc_suspend_power.log](../evidence/cdc_suspend_power.log)):
+
+1. **Board-level peripheral shutdown:** Disconnects active BT ACL (`HCI_Disconnect 0x0406`), drives `BT_REG_ON` (`GPIO3_20`) = `0`, disables `LPUART3` and puts `GPIO_EMC_13..16` into Hi-Z input (eliminating UART back-power leakage into `BCM43458F`), disables Hall triggers (`GPIO2_10 = 1`), puts `LP5562` into shutdown (`REG 0x00 = 0x00`), stops `FlexPWM4` & `ADC1`, suspends `USB1` (`USBPHY_PWD = 0xFFFFFFFF`, `USBPHY_CTRL_SET = CLKGATE`), and gates `CCM_CCGR0..6 &= 0x55555555`.
+2. **SoC low-power state (`PGC_CPU_CTRL = 0`, `PGC_MEGA_CTRL = 0`):** Switches core to 24 MHz `osc_clk`, powers down all PLLs & PFDs (`PLL_ARM`, `PLL_SYS`, `PLL_USB1/2`, `PLL_AUDIO/VIDEO/ENET`, `PFD_480/528`), enables Weak `2P5`/`1P1` LDOs + `PMU_MISC0` `STOP_MODE_CONFIG` (`0x7000`) + `FET_ODRIVE`, sets `SCB_SCR = SLEEPDEEP` and `CCM_CLPCR = 0x08280022` (`LPM=2`, `VSTBY=0`, `SBYOS=0`, bracketed by NXP errata `ERR007265` on `GPC_IMR2` bit 9), and executes `WFI` with `PRIMASK = 1`.
+   - **Important silicon findings:** Keep `PGC_CPU_CTRL = 0` (setting it to `1` powers down Cortex-M7 and triggers BootROM NOR reset on wake). Do **not** switch `DCDC_REG0` to DCM without stock `DCDC_Init` or assert `VSTBY`/`RBC_EN` (causes rail brownout on PVT hardware). On wake, clear `USBPHY_CTRL` `SFTRST` and `CLKGATE` in **two separate writes** (`IMXRT1060RM §41.5.4`) and re-init `USB1` **after** `bt_boot_and_advertise()` so EP0 responds immediately to macOS enumeration.
+3. **Wakeup & measured battery life:** Armed on **`Stadia` (`GPIO2_11`)** asynchronous Low-Level (`ICR1 = 0b00`) via **IRQ 82** (`GPIO2_Combined_0_15_IRQn`, `GPC_IMR3 = ~(1<<18)`, `NVIC_ISER2 = 1<<18`). Immediately after `WFI` (before booting BT/LED/Hall/USB), the firmware samples `BQ2742X` `AverageCurrent (0x10)`:
+   - **Pure battery standby (unplugged, `mode 2` and `mode 4`):** **`-15 mA`** measured (`~129 hours / ~5.4 days` on the 1,937 mAh battery), with **`KEYS=1` preserved** across unplugged sleep & wake.
+   - **Sleeping while plugged into USB-C:** Net battery charging increases from **`+431 mA`** (active) to **`+514 mA`** (asleep, `~83 mA` board load removed) while preserving DTCM indefinitely.
+
+---
+
+## 5. Classic Bluetooth HID (`BCM43458F` on `LPUART3`)
 
 1. **Power-on CTS strap:** Mux `GPIO_EMC_15` (`0x401F8050`) to `ALT5` (`GPIO4_15`) and hold **LOW** while pulsing `BT_REG_ON` (`GPIO3_20`, `GPIO_EMC_34`) low→high (~50 ms each), then switch `GPIO_EMC_15` back to `ALT2` (`LPUART3_CTS_B`).
 2. **`LPUART3` (`0x4018C000`, `115200` baud):** Enable `RXRTSE` (`MODIR` bit 3) and TX/RX FIFOs (`FIFO` `+0x28`).
@@ -65,5 +79,5 @@ This document summarizes the hardware-verified bring-up sequence for running cus
 7. **RAM `Link Key` cache (same-session instant reconnect):**
    - Cache up to 4 `(bd_addr, link_key)` entries from `HCI_Link_Key_Notification (0x18)` (redacted in CDC logs), reply to `HCI_Link_Key_Request (0x17)` with `0x040B` (`Link_Key_Request_Reply`) for instant encrypted reconnect without re-pairing, and auto-evict on `HCI_Authentication_Complete (0x06)` failure.
 8. **Verified end-to-end on macOS & Nintendo Switch 2:**
-   - **macOS (`GameController.framework` & HID):** enumerates natively as `Switch Pro Controller` (`extendedGamepad = true`); all buttons (`A/B/X/Y`, `L1/R1`, `L2/ZL` & `R2/ZR` with zero-chatter hysteresis, `L3/R3`, `Plus/Minus`, 4-way `D-Pad`), all 4 analog axes (`[-1.00..+1.00]`), real battery + charging nibble (`0x90`), Bluetooth HD rumble (`A2 10` Left & Right motors), RAM `Link Key` fast reconnect, `Assistant` re-pair, and `Stadia + Assistant` `PMIC_KILL` power-off verified live.
+   - **macOS (`GameController.framework` & HID):** enumerates natively as `Switch Pro Controller` (`extendedGamepad = true`); all buttons (`A/B/X/Y`, `L1/R1`, `L2/ZL` & `R2/ZR` with zero-chatter hysteresis, `L3/R3`, `Plus/Minus`, 4-way `D-Pad`), all 4 analog axes (`[-1.00..+1.00]`), real battery + charging nibble (`0x90`), Bluetooth HD rumble (`A2 10` Left & Right motors), RAM `Link Key` fast reconnect, `Assistant` re-pair, `Stadia + Assistant` low-power `STOP` suspend (`-15 mA` with `KEYS=1` retained), and `Stadia + Assistant + Capture` `PMIC_KILL` power-off verified live.
    - **Nintendo Switch 2:** pairs via *Controllers → Change Grip/Order* (`L + R`), completes full Pro Controller init, and all buttons, triggers (`L2`/`R2`), and sticks work live.

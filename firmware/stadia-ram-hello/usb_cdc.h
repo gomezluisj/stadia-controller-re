@@ -20,6 +20,8 @@
 
 #define USBPHY_PWD       (*(volatile uint32_t *)(USBPHY1_BASE + 0x00u))
 #define USBPHY_CTRL      (*(volatile uint32_t *)(USBPHY1_BASE + 0x30u))
+#define USBPHY_CTRL_SET  (*(volatile uint32_t *)(USBPHY1_BASE + 0x34u))
+#define USBPHY_CTRL_CLR  (*(volatile uint32_t *)(USBPHY1_BASE + 0x38u))
 
 static inline void usb_dsb(void) {
     __asm__ volatile("dsb sy" ::: "memory");
@@ -61,6 +63,10 @@ static volatile uint8_t g_usb_dtr = 0u;
 static uint8_t g_cdc_rx_ring[256];
 static volatile uint32_t g_cdc_rx_head = 0u;
 static volatile uint32_t g_cdc_rx_tail = 0u;
+static uint8_t g_cdc_tx_ring[1024];
+static uint32_t g_cdc_tx_head = 0u;
+static uint32_t g_cdc_tx_tail = 0u;
+static uint8_t g_cdc_tx_zlp = 0u;
 
 static const uint8_t k_dev_desc[18] = {
     18u, 0x01u, 0x00u, 0x02u, /* USB 2.0 */
@@ -146,12 +152,25 @@ static void usb_cdc_init(void) {
     g_usb_dtr = 0u;
     g_cdc_rx_head = 0u;
     g_cdc_rx_tail = 0u;
+    g_cdc_tx_head = 0u;
+    g_cdc_tx_tail = 0u;
+    g_cdc_tx_zlp = 0u;
 
-    /* Disconnect and reset USB1 controller cleanly (BootROM already enabled PLL3 + PHY) */
+    /* Wake USBPHY1 cleanly (IMXRT1060RM: MUST clear SFTRST and CLKGATE in separate writes) */
+    USBPHY_CTRL_CLR = (1u << 31);              /* Step 1: clear SFTRST ONLY */
+    usb_dsb();
+    USBPHY_CTRL_CLR = (1u << 30);              /* Step 2: clear CLKGATE ONLY */
+    usb_dsb();
+    USBPHY_PWD = 0u;                           /* Step 3: power up all analog PHY blocks */
+    USBPHY_CTRL_SET = (1u << 15) | (1u << 14); /* ENUTMILEVEL3 | ENUTMILEVEL2 */
+    for (volatile uint32_t d = 0u; d < 500000u; ++d) {}
+
+    /* Disconnect and reset USB1 controller cleanly */
+    USB_PORTSC1 &= ~(1u << 23);                /* Ensure PHCD is clear */
     USB_USBCMD &= ~1u;
     for (volatile uint32_t d = 0u; d < 2000000u; ++d) {}
     USB_USBCMD |= (1u << 1);
-    while (USB_USBCMD & (1u << 1)) {}
+    for (uint32_t t = 0u; t < 2000000u && (USB_USBCMD & (1u << 1)); ++t) {}
 
     USBPHY_PWD = 0u;
     USB_USBMODE = 0x02u | (1u << 3); /* Device mode + SLOM */
@@ -259,10 +278,22 @@ static void usb_handle_setup(void) {
     }
 }
 
-static uint8_t g_cdc_tx_ring[1024];
-static uint32_t g_cdc_tx_head = 0u;
-static uint32_t g_cdc_tx_tail = 0u;
-static uint8_t g_cdc_tx_zlp = 0u;
+static void usb_cdc_suspend(void) {
+    /* Detach from USB host and power down USBPHY1 analog blocks for low-power sleep */
+    USB_USBCMD &= ~1u;
+    USB_EPFLUSH = 0xFFFFFFFFu;
+    for (uint32_t t = 0u; t < 200000u && USB_EPFLUSH; ++t) {}
+    USB_USBSTS = 0xFFFFFFFFu;
+    USBPHY_PWD = 0xFFFFFFFFu;       /* Power down all analog USBPHY1 blocks */
+    USBPHY_CTRL_SET = (1u << 30);   /* CLKGATE (leave SFTRST=0 and PHCD=0 for clean wake) */
+    g_usb_cfg = 0u;
+    g_usb_dtr = 0u;
+    g_cdc_rx_head = 0u;
+    g_cdc_rx_tail = 0u;
+    g_cdc_tx_head = 0u;
+    g_cdc_tx_tail = 0u;
+    g_cdc_tx_zlp = 0u;
+}
 
 static void usb_cdc_tx_kick(void) {
     if (!g_usb_cfg || !g_usb_dtr) {
@@ -331,7 +362,7 @@ static void usb_cdc_poll(void) {
     usb_cdc_tx_kick();
 }
 
-static int usb_cdc_getc(uint8_t *out) {
+static __attribute__((unused)) int usb_cdc_getc(uint8_t *out) {
     if (g_cdc_rx_tail == g_cdc_rx_head) {
         return -1;
     }
@@ -381,6 +412,15 @@ static void usb_cdc_put_u32(uint32_t v) {
         }
     }
     usb_cdc_write((const uint8_t *)buf, (uint32_t)i);
+}
+
+static void usb_cdc_put_i32(int32_t v) {
+    if (v < 0) {
+        usb_cdc_puts("-");
+        usb_cdc_put_u32((uint32_t)(-(v + 1)) + 1u);
+    } else {
+        usb_cdc_put_u32((uint32_t)v);
+    }
 }
 
 static void usb_cdc_put_hex8(uint8_t v) {

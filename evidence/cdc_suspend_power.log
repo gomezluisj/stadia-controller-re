@@ -1,0 +1,52 @@
+# Hardware-Verified Zero-Fuse Low-Power Suspend & BQ2742X Current Measurements
+# Board: Google Stadia Controller (PVT, MIMXRT1061 + BCM43458F)
+# Firmware: stadia-ram-hello (DTCM 0x20000000, zero eFuse / zero NOR writes)
+# Wakeup source: Stadia button (GPIO2_11 active-LOW -> IRQ 82 in GPC_IMR3)
+# BD_ADDR redacted.
+
+--- 1. BootROM power register baseline ('d' CDC command) ---
+=== STADIA DTCM CONSOLE READY ===
+BT=1 KEYS=0 SLEEP_MODE=2 BD=43:45:C5:XX:XX:XX
+BAT soc=70% mv=4090 ma=426 chg08=34 hid=0x70
+PWR CBCDR=000B8300 CBCMR=F5AE8104 CLPCR=00000079
+PWR ARM=80002058 SYS=80002001 USB1=80003040
+PWR 1P1=00021073 2P5=00021073 MISC0=24008080 XTAL=00074F01
+PWR DCDC0=94030111 DCDC1=101BA29C DCDC2=00000009 DCDC3=0000010E
+
+--- 2. Mode 2 (STOP + PLL_USB1 off) on USB-C: +83 mA net charging headroom ---
+# Active charging on 500 mA USB port:  +431 mA into battery
+# Sleeping (mode 2) on same USB port:  +514 mA into battery (~83 mA board load cut)
+LAST SLEEP #1 mode=2 wake_ma=514 wake_mv=4063 wake_soc=63% keys=0
+
+--- 3. Mode 2 (STOP) pure battery (~35 s unplugged, Bluetooth paired first) ---
+=== STADIA DTCM CONSOLE READY ===
+BT=1 KEYS=1 SLEEP_MODE=2 BD=43:45:C5:XX:XX:XX
+BAT soc=65% mv=4052 ma=432 chg08=34 hid=0x70
+LAST SLEEP #1 mode=2 wake_ma=-15 wake_mv=3966 wake_soc=65% keys=1
+
+--- 4. Bisect: Mode 3 (all PLLs/PFDs off) & Mode 4 (+ Weak 2P5/1P1 LDOs) bit-for-bit restore ---
+# Mode 3 wake:
+LAST SLEEP #1 mode=3 wake_ma=508 wake_mv=4110 wake_soc=70% keys=0
+PWR CBCDR=000B8300 CBCMR=F5AE8104 CLPCR=00000078
+PWR ARM=80002058 SYS=80002001 USB1=80003040
+PWR 1P1=00021073 2P5=00021073 MISC0=24008080 XTAL=00074F01
+PWR DCDC0=94030111 DCDC1=101BA29C DCDC2=00000009 DCDC3=0000010E
+
+# Mode 4 wake:
+LAST SLEEP #2 mode=4 wake_ma=508 wake_mv=4118 wake_soc=71% keys=0
+PWR CBCDR=000B8300 CBCMR=F5AE8104 CLPCR=00000078
+PWR ARM=80002058 SYS=80002001 USB1=80003040
+PWR 1P1=00021073 2P5=00021073 MISC0=24008080 XTAL=00074F01
+PWR DCDC0=94030111 DCDC1=101BA29C DCDC2=00000009 DCDC3=0000010E
+
+--- 5. Mode 4 (default) pure battery (~35 s unplugged, Bluetooth paired first) ---
+=== STADIA DTCM CONSOLE READY ===
+BT=1 KEYS=1 SLEEP_MODE=4 BD=43:45:C5:XX:XX:XX
+BAT soc=75% mv=4119 ma=423 chg08=34 hid=0x90
+LAST SLEEP #1 mode=4 wake_ma=-15 wake_mv=4040 wake_soc=75% keys=1
+
+# Summary:
+# - Standby battery discharge (PGC_CPU_CTRL=0, 100% DTCM + Link Key retention): -15 mA
+# - Battery capacity (BQ2742X FCC): 1,937 mAh -> ~129 hours (~5.4 days) standby
+# - Wake latency: single press of Stadia (GPIO2_11) -> ~1.5 s BT + USB CDC ready, keys=1 preserved
+# - Rejected tiers: DCDC_REG0 DCM without stock DCDC_Init (mode 5) & VSTBY/RBC_EN cut rail / did not wake.

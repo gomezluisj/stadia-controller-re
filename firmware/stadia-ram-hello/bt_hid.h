@@ -674,6 +674,10 @@ static void hid_handle_output(const uint8_t *data, uint16_t len, const pro_input
         for (uint8_t i = 0u; i < rlen; ++i) {
             d[5u + i] = 0xFFu;
         }
+        /* Factory serial number (0x6000..0x600F): valid ASCII so hosts stop retrying */
+        static const uint8_t k_serial[16] = {
+            'X','A','W','1','0','0','0','0','0','0','0','0','0','1',0x00u,0x00u
+        };
         /* Factory stick cal (0x603D..0x604E): 0x540 (1344) X/Y range around 0x800 center */
         static const uint8_t k_cal[18] = {
             0x40u, 0x05u, 0x54u, 0x00u, 0x08u, 0x80u, 0x40u, 0x05u, 0x54u,
@@ -693,7 +697,9 @@ static void hid_handle_output(const uint8_t *data, uint16_t len, const pro_input
         };
         for (uint8_t i = 0u; i < rlen; ++i) {
             uint32_t a = addr + i;
-            if (a >= 0x603Du && a < 0x604Fu) {
+            if (a >= 0x6000u && a < 0x6010u) {
+                d[5u + i] = k_serial[a - 0x6000u];
+            } else if (a >= 0x603Du && a < 0x604Fu) {
                 d[5u + i] = k_cal[a - 0x603Du];
             } else if (a >= 0x6050u && a < 0x605Cu) {
                 d[5u + i] = k_col[a - 0x6050u];

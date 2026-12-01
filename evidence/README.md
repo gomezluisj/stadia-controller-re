@@ -12,3 +12,4 @@ No copyrighted firmware binaries are hosted here — only hashes, console excerp
 | `cdc_bt_sdp_hid.log` | Redacted Classic BT HCI/ACL trace of paginated SDP, SSP + encryption, and Switch Pro Controller HID bring-up on macOS |
 | `cdc_switch2_bt_hid.log` | Redacted Classic BT HCI/ACL trace of Nintendo Switch 2 pairing (`Auth=0x04`, Sniff Mode, L2CAP MTU echo, `L+R` `0x3F`, full Pro Controller init) |
 | `cdc_haptics_battery_linkkey.log` | Redacted live capture of 30 kHz `FlexPWM4` haptics (CDC + BT HID `A2 10`), real `BQ2742X`/`BQ25601` battery, RAM `Link Key` fast reconnect, and `Assistant` re-pair |
+| `cdc_suspend_power.log` | Hardware-verified zero-fuse `STOP` suspend bisect (`mode 2`–`mode 4`), `PWR` register restore, `BQ2742X` `-15 mA` battery standby (~5.4 days on 1,937 mAh), and `KEYS=1` survival across unplugged sleep |
