@@ -30,6 +30,10 @@ typedef struct {
     uint8_t battery_byte; /* Switch Pro pkt[3]: upper nibble level+chg, low nibble 0 */
     uint8_t rumble_enabled;
 
+    /* Outgoing HID reconnect state:
+     * 0=idle, 1=paging, 2=auth, 3=encrypt, 4=open_hid_ctrl, 5=open_hid_intr */
+    uint8_t reconn_state;
+
     /* L2CAP channel tracking: 0=SDP(0x0001), 1=HID_CTRL(0x0011), 2=HID_INTR(0x0013) */
     uint16_t l2cap_host_cid[3];
     uint8_t l2cap_open[3];
@@ -61,6 +65,7 @@ static void bt_hid_init_state(const uint8_t bd_addr[6]) {
     g_bt.acl_in_flight = 0u;
     g_bt.battery_byte = keep_bat;
     g_bt.rumble_enabled = 1u;
+    g_bt.reconn_state = 0u;
     for (uint32_t i = 0u; i < 3u; ++i) {
         g_bt.l2cap_host_cid[i] = 0u;
         g_bt.l2cap_open[i] = 0u;
@@ -132,6 +137,22 @@ static void l2cap_send_sig(uint8_t code, uint8_t id, const uint8_t *data, uint16
     hci_send_acl(0x0001u, buf, (uint16_t)(dlen + 4u));
 }
 
+static uint8_t l2cap_next_sig_id(void) {
+    uint8_t id = g_bt.l2cap_sig_id++;
+    if (g_bt.l2cap_sig_id == 0u) {
+        g_bt.l2cap_sig_id = 1u;
+    }
+    return id ? id : 1u;
+}
+
+static void l2cap_send_conn_req(uint16_t psm, uint16_t scid) {
+    uint8_t req[4] = {
+        (uint8_t)(psm & 0xFFu), (uint8_t)(psm >> 8),
+        (uint8_t)(scid & 0xFFu), (uint8_t)(scid >> 8)
+    };
+    l2cap_send_sig(0x02u, l2cap_next_sig_id(), req, 4u);
+}
+
 static void l2cap_send_config_req(uint16_t dcid) {
     uint8_t cfg[8];
     cfg[0] = (uint8_t)(dcid & 0xFFu);
@@ -143,7 +164,7 @@ static void l2cap_send_config_req(uint16_t dcid) {
     cfg[5] = 0x02u;
     cfg[6] = 0xA0u;
     cfg[7] = 0x02u;
-    l2cap_send_sig(0x04u, g_bt.l2cap_sig_id++, cfg, 8u);
+    l2cap_send_sig(0x04u, l2cap_next_sig_id(), cfg, 8u);
 }
 
 /* Standard Switch Pro Controller HID Report Descriptor (170 bytes) */
@@ -751,6 +772,10 @@ static void l2cap_handle_sig(const uint8_t *sig, uint16_t slen) {
 
         uint8_t rsp[8];
         if (idx >= 0) {
+            if (idx == 1 || idx == 2) {
+                /* Host initiated HID channel directly -> yield active initiator state */
+                g_bt.reconn_state = 0u;
+            }
             uint16_t dcid = (uint16_t)(0x0040u + (uint16_t)idx);
             g_bt.l2cap_host_cid[idx] = scid;
             g_bt.l2cap_open[idx] = 1u;
@@ -772,18 +797,43 @@ static void l2cap_handle_sig(const uint8_t *sig, uint16_t slen) {
             rsp[6] = 0x00u; rsp[7] = 0x00u;
             l2cap_send_sig(0x03u, id, rsp, 8u);
         }
+    } else if (code == 0x03u && len >= 8u) {
+        /* L2CAP_Connection_Response (for controller-initiated HID Control / Interrupt) */
+        uint16_t dcid = (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+        uint16_t scid = (uint16_t)p[2] | ((uint16_t)p[3] << 8);
+        uint16_t res  = (uint16_t)p[4] | ((uint16_t)p[5] << 8);
+        if (res == 0x0001u) {
+            /* Connection Pending (host security check in progress) -> wait for final 0x03 */
+            return;
+        }
+        if (res == 0x0000u && (scid == 0x0041u || scid == 0x0042u)) {
+            uint32_t idx = (uint32_t)(scid - 0x0040u);
+            g_bt.l2cap_host_cid[idx] = dcid;
+            g_bt.l2cap_open[idx] = 1u;
+            g_bt.l2cap_cfg_rx[idx] = 0u;
+            g_bt.l2cap_cfg_tx[idx] = 0u;
+            l2cap_send_config_req(dcid);
+        } else {
+            g_bt.reconn_state = 0u;
+        }
     } else if (code == 0x04u && len >= 4u) {
         /* L2CAP_Configuration_Request -> Reply Success */
         uint16_t dcid = (uint16_t)p[0] | ((uint16_t)p[1] << 8);
         uint16_t flags = (uint16_t)p[2] | ((uint16_t)p[3] << 8);
         uint16_t scid = dcid;
+        int open_intr_next = 0;
         if (dcid >= 0x0040u && dcid <= 0x0042u) {
             uint32_t idx = (uint32_t)(dcid - 0x0040u);
             scid = g_bt.l2cap_host_cid[idx];
             if ((flags & 1u) == 0u) {
                 g_bt.l2cap_cfg_rx[idx] = 1u;
+                if (idx == 1u && g_bt.reconn_state == 4u &&
+                    g_bt.l2cap_cfg_rx[1] && g_bt.l2cap_cfg_tx[1] && !g_bt.l2cap_open[2]) {
+                    open_intr_next = 1;
+                }
                 if (g_bt.l2cap_cfg_rx[2] && g_bt.l2cap_cfg_tx[2]) {
                     g_bt.hid_ready = 1u;
+                    g_bt.reconn_state = 0u;
                 }
             }
         }
@@ -800,6 +850,10 @@ static void l2cap_handle_sig(const uint8_t *sig, uint16_t slen) {
             rsp[6u + i] = p[4u + i];
         }
         l2cap_send_sig(0x05u, id, rsp, (uint16_t)(6u + opt_len));
+        if (open_intr_next) {
+            g_bt.reconn_state = 5u;
+            l2cap_send_conn_req(0x0013u, 0x0042u);
+        }
     } else if (code == 0x05u && len >= 6u) {
         /* L2CAP_Configuration_Response */
         uint16_t scid = (uint16_t)p[0] | ((uint16_t)p[1] << 8);
@@ -808,8 +862,14 @@ static void l2cap_handle_sig(const uint8_t *sig, uint16_t slen) {
         if (res == 0u && (flags & 1u) == 0u && scid >= 0x0040u && scid <= 0x0042u) {
             uint32_t idx = (uint32_t)(scid - 0x0040u);
             g_bt.l2cap_cfg_tx[idx] = 1u;
+            if (idx == 1u && g_bt.reconn_state == 4u &&
+                g_bt.l2cap_cfg_rx[1] && g_bt.l2cap_cfg_tx[1] && !g_bt.l2cap_open[2]) {
+                g_bt.reconn_state = 5u;
+                l2cap_send_conn_req(0x0013u, 0x0042u);
+            }
             if (g_bt.l2cap_cfg_rx[2] && g_bt.l2cap_cfg_tx[2]) {
                 g_bt.hid_ready = 1u;
+                g_bt.reconn_state = 0u;
             }
         }
     } else if (code == 0x06u && len >= 4u) {

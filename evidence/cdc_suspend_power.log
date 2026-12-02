@@ -49,4 +49,7 @@ LAST SLEEP #1 mode=4 wake_ma=-15 wake_mv=4040 wake_soc=75% keys=1
 # - Standby battery discharge (PGC_CPU_CTRL=0, 100% DTCM + Link Key retention): -15 mA
 # - Battery capacity (BQ2742X FCC): 1,937 mAh -> ~129 hours (~5.4 days) standby
 # - Wake latency: single press of Stadia (GPIO2_11) -> ~1.5 s BT + USB CDC ready, keys=1 preserved
+# - Active wake auto-reconnect (HCI_Create_Connection + L2CAP 0x0011/0x0013):
+#   LAST SLEEP #1 mode=4 wake_ma=525 wake_mv=3981 wake_soc=51% keys=1
+#   LAST ADC: ADC IN8=1745 IN13=1730 LX=2137 LY=2036 RX=2141 RY=1979 BT=1/0/1
 # - Rejected tiers: DCDC_REG0 DCM without stock DCDC_Init (mode 5) & VSTBY/RBC_EN cut rail / did not wake.

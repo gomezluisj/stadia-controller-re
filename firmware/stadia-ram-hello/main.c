@@ -713,6 +713,7 @@ static uint16_t g_wake_bat_mv = 0u;
 static uint16_t g_wake_bat_soc = 0xFFFFu;
 #if STADIA_DEBUG_CONSOLE
 static volatile uint8_t g_req_sleep_mode = 0u;
+static volatile uint8_t g_req_reconnect = 0u;
 #endif
 
 static uint32_t bt_link_key_count(void);
@@ -1185,6 +1186,8 @@ static void hall_probe_poll(void) {
             i2c_ensure_bus(0u);
             battery_poll_and_update(1);
             sleep_log_last();
+        } else if (ch == 'c') {
+            g_req_reconnect = 1u;
         } else if (ch == 'd') {
             dump_power_regs();
         } else if (ch == 'p') {
@@ -1448,6 +1451,8 @@ typedef struct {
 
 static bt_link_key_t g_link_keys[4];
 static uint8_t g_link_key_next = 0u;
+static uint8_t g_last_peer_bd[6];
+static uint8_t g_last_peer_valid = 0u;
 
 static int bd_addr_eq(const uint8_t a[6], const uint8_t b[6]) {
     for (uint32_t i = 0u; i < 6u; ++i) {
@@ -1477,7 +1482,11 @@ static void bt_link_key_save(const uint8_t bd[6], const uint8_t key[16]) {
         g_link_key_next++;
     }
     g_link_keys[slot].valid = 1u;
-    for (uint32_t i = 0u; i < 6u; ++i) g_link_keys[slot].bd_addr[i] = bd[i];
+    for (uint32_t i = 0u; i < 6u; ++i) {
+        g_link_keys[slot].bd_addr[i] = bd[i];
+        g_last_peer_bd[i] = bd[i];
+    }
+    g_last_peer_valid = 1u;
     for (uint32_t i = 0u; i < 16u; ++i) g_link_keys[slot].link_key[i] = key[i];
     if (g_usb_cfg && g_usb_dtr) {
         usb_cdc_puts("BT LINK KEY CACHED slot=");
@@ -1503,12 +1512,40 @@ static void bt_link_key_clear_peer(const uint8_t bd[6]) {
             for (uint32_t j = 0u; j < 16u; ++j) g_link_keys[i].link_key[j] = 0u;
         }
     }
+    if (g_last_peer_valid && bd_addr_eq(g_last_peer_bd, bd)) {
+        g_last_peer_valid = 0u;
+    }
 }
 
 static void bt_link_key_clear_all(void) {
     for (int i = 0; i < 4; ++i) {
         g_link_keys[i].valid = 0u;
         for (uint32_t j = 0u; j < 16u; ++j) g_link_keys[i].link_key[j] = 0u;
+    }
+    g_last_peer_valid = 0u;
+}
+
+static void bt_start_reconnect(void) {
+    if (!g_last_peer_valid || g_bt.connected || g_bt.reconn_state != 0u) {
+        return;
+    }
+    uint8_t dummy_key[16];
+    if (!bt_link_key_find(g_last_peer_bd, dummy_key)) {
+        g_last_peer_valid = 0u;
+        return;
+    }
+    /* HCI_Create_Connection (0x0405): page last paired host (Switch 2 / macOS) with allow_role_switch=1 */
+    uint8_t p[13];
+    for (uint32_t i = 0u; i < 6u; ++i) p[i] = g_last_peer_bd[i];
+    p[6] = 0x18u; p[7] = 0xCCu; /* DM1|DH1|DM3|DH3|DM5|DH5 */
+    p[8] = 0x02u;               /* Page_Scan_Repetition_Mode R2 */
+    p[9] = 0x00u;               /* Reserved */
+    p[10] = 0x00u; p[11] = 0x00u; /* Clock_Offset unknown */
+    p[12] = 0x01u;              /* Allow_Role_Switch = 1 (required by Nintendo Switch) */
+    g_bt.reconn_state = 1u;     /* PAGING */
+    hci_send_cmd_nb(0x0405u, p, 13u);
+    if (g_usb_cfg && g_usb_dtr) {
+        usb_cdc_puts("BT AUTO-RECONNECT -> PAGING LAST HOST\r\n");
     }
 }
 
@@ -1567,6 +1604,30 @@ static void bt_handle_hci_event(const uint8_t *buf, uint32_t len) {
                 g_bt.peer_bd_addr[i] = buf[5u + i];
             }
             g_bt.connected = 1u;
+            uint8_t dummy_key[16];
+            if (bt_link_key_find(g_bt.peer_bd_addr, dummy_key)) {
+                for (uint32_t i = 0u; i < 6u; ++i) g_last_peer_bd[i] = g_bt.peer_bd_addr[i];
+                g_last_peer_valid = 1u;
+            }
+            if (g_bt.reconn_state == 1u) {
+                /* Outgoing reconnect succeeded -> request link authentication */
+                g_bt.reconn_state = 2u;
+                uint8_t auth[2] = {
+                    (uint8_t)(g_bt.acl_handle & 0xFFu),
+                    (uint8_t)((g_bt.acl_handle >> 8) & 0x0Fu)
+                };
+                hci_send_cmd_nb(0x0411u, auth, 2u);
+            }
+        } else if (g_bt.reconn_state == 1u) {
+            /* Page timeout / host offline -> return cleanly to open discoverable scan */
+            g_bt.reconn_state = 0u;
+            uint8_t scan_both = 0x03u;
+            hci_send_cmd_nb(0x0C1Au, &scan_both, 1u);
+            if (g_usb_cfg && g_usb_dtr) {
+                usb_cdc_puts("BT AUTO-RECONNECT TIMEOUT status=0x");
+                usb_cdc_put_hex8(buf[2]);
+                usb_cdc_puts(" -> SCANNING\r\n");
+            }
         }
     } else if (evt == 0x05u && len >= 6u) {
         /* HCI_Disconnection_Complete: stop motors, reset state, re-enable scan */
@@ -1575,11 +1636,31 @@ static void bt_handle_hci_event(const uint8_t *buf, uint32_t len) {
         uint8_t scan_both = 0x03u;
         hci_send_cmd_nb(0x0C1Au, &scan_both, 1u);
     } else if (evt == 0x06u && len >= 5u) {
-        /* HCI_Authentication_Complete: evict stale cached key if auth failed */
+        /* HCI_Authentication_Complete */
         if (buf[2] != 0x00u && g_bt.connected) {
+            g_bt.reconn_state = 0u;
             bt_link_key_clear_peer(g_bt.peer_bd_addr);
             if (g_usb_cfg && g_usb_dtr) {
                 usb_cdc_puts("BT AUTH FAIL -> EVICTED LINK KEY\r\n");
+            }
+        } else if (buf[2] == 0x00u && g_bt.connected && g_bt.reconn_state == 2u) {
+            /* Authenticated -> enable link encryption */
+            g_bt.reconn_state = 3u;
+            uint8_t enc[3] = {
+                (uint8_t)(g_bt.acl_handle & 0xFFu),
+                (uint8_t)((g_bt.acl_handle >> 8) & 0x0Fu),
+                0x01u
+            };
+            hci_send_cmd_nb(0x0413u, enc, 3u);
+        }
+    } else if (evt == 0x08u && len >= 6u) {
+        /* HCI_Encryption_Change: open L2CAP HID Control (0x0011) if we initiated reconnect */
+        if (buf[2] == 0x00u && buf[5] != 0x00u && g_bt.connected &&
+            g_bt.reconn_state >= 1u && g_bt.reconn_state <= 3u && !g_bt.l2cap_open[1]) {
+            g_bt.reconn_state = 4u;
+            l2cap_send_conn_req(0x0011u, 0x0041u);
+            if (g_usb_cfg && g_usb_dtr) {
+                usb_cdc_puts("BT AUTO-RECONNECT ENCRYPTED -> OPENING HID\r\n");
             }
         }
     } else if (evt == 0x17u && len >= 8u) {
@@ -2142,7 +2223,16 @@ void Reset_Handler(void) {
             sleep_hold = 0u;
             poweroff_hold = 0u;
             idle_ticks = 0u;
+            if (has_bt && g_last_peer_valid) {
+                bt_start_reconnect();
+            }
             continue;
+        }
+        if (g_req_reconnect != 0u) {
+            g_req_reconnect = 0u;
+            if (has_bt) {
+                bt_start_reconnect();
+            }
         }
 #endif
         if (has_bt) {
@@ -2234,6 +2324,9 @@ void Reset_Handler(void) {
                 sleep_hold = 0u;
                 poweroff_hold = 0u;
                 idle_ticks = 0u;
+                if (has_bt && g_last_peer_valid) {
+                    bt_start_reconnect();
+                }
                 continue;
             }
         } else if (asst_held) {
@@ -2248,6 +2341,10 @@ void Reset_Handler(void) {
                         usb_cdc_puts("BT RE-PAIR (Assistant)\r\n");
                     }
                     if (has_bt) {
+                        if (g_bt.reconn_state == 1u && g_last_peer_valid) {
+                            hci_send_cmd_nb(0x0408u, g_last_peer_bd, 6u); /* Cancel pending page */
+                        }
+                        g_bt.reconn_state = 0u;
                         if (g_bt.connected) {
                             bt_link_key_clear_peer(g_bt.peer_bd_addr);
                             uint8_t disc[3] = {
@@ -2304,6 +2401,9 @@ void Reset_Handler(void) {
                 last_led_state = 0xFFu;
                 printed_banner = 0u;
                 idle_ticks = 0u;
+                if (has_bt && g_last_peer_valid) {
+                    bt_start_reconnect();
+                }
                 continue;
             }
         }
@@ -2379,7 +2479,9 @@ void Reset_Handler(void) {
         prev_btn_packed = btn_packed;
 
         if (has_led) {
-            uint8_t on = ((DIAG_STATUS->ticks >> 12) & 1u) ? 1u : 0u;
+            uint8_t on = (g_bt.reconn_state == 1u)
+                             ? (((DIAG_STATUS->ticks >> 10) & 1u) ? 1u : 0u) /* Fast white blink while paging */
+                             : (((DIAG_STATUS->ticks >> 12) & 1u) ? 1u : 0u);
             uint32_t st = g_bt.hid_ready ? 4u :
                           (g_bt.l2cap_open[0] ? 3u :
                           (g_bt.connected ? 2u :
